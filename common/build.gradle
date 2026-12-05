@@ -1,0 +1,99 @@
+dependencies {
+    implementation(annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1"))
+
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+    // We depend on fabric loader here to use the fabric @Environment annotations
+    // Do NOT use other classes from fabric loader
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+
+    // Add NeoForge to the compile classpath
+    compileOnly("net.neoforged:neoforge:$rootProject.neoforge_version")
+
+    modApi("me.shedaniel.cloth:cloth-config:${cloth_config_version}")
+    modCompileOnly "fuzs.forgeconfigapiport:forgeconfigapiport-common:${rootProject.fcap_version}"
+
+    // vs-core (version independent, pure physics)
+    runtimeOnly("org.valkyrienskies.core:impl:${rootProject.vs_core_version}") {
+        exclude module: "netty-buffer"
+        exclude module: "fastutil"
+    }
+    implementation("org.valkyrienskies.core:api:${rootProject.vs_core_version}")
+    implementation("org.valkyrienskies.core:internal:${rootProject.vs_core_version}")
+    implementation("org.valkyrienskies.core:util:${rootProject.vs_core_version}")
+
+    implementation("com.google.guava:guava:31.1-jre")
+
+    // NOTE(PORT 1.21.4): every mod-compat dependency used to require a 1.21.1-only
+    // coordinate (Create, CC:Tweaked, EMF/ETF, Moonlight, dynmap, TIS-3D, Bluemap,
+    // Immersive Portals, VMP, Sable, ...). None of them publish a 1.21.4 build,
+    // so the compat layer is excluded from this port. Re-enable per mod when a
+    // 1.21.4 artifact exists.
+}
+
+architectury {
+    common(rootProject.enabled_platforms.split(","))
+}
+
+loom {
+    accessWidenerPath = file("src/main/resources/valkyrienskies-common.accesswidener")
+
+    // PORT(1.21.4): tell loom the name of the refmap this project's mixin annotation processor
+    // writes. Without it loom never remaps that refmap into the production namespace, so every
+    // @Shadow/@Inject reference stays in dev names and fails at apply time in a real client.
+    mixin {
+        useLegacyMixinAp = true
+        defaultRefmapName = "valkyrienskies-1-21-4-common-refmap.json"
+    }
+}
+
+sourceSets {
+    main {
+        java {
+            // --- dropped for 1.21.4 (no compatible artifact) ---
+            exclude "org/valkyrienskies/mod/mixin/mod_compat/**"
+            exclude "org/valkyrienskies/mod/compat/**"
+            // sodium's SortedRenderLists/RenderSectionManager API is not on the classpath
+            exclude "org/valkyrienskies/mod/mixinducks/mod_compat/sodium/**"
+            // --- already dropped upstream on 1.21.1 ---
+            exclude "org/valkyrienskies/mod/mixin/accessors/client/render/chunk/**"
+            exclude "org/valkyrienskies/mod/mixin/accessors/server/level/ChunkHolderAccessor.java"
+            exclude "org/valkyrienskies/mod/mixin/feature/enchantment_table/**"
+            exclude "org/valkyrienskies/mod/mixin/feature/ai/node_evaluator/**"
+            exclude "org/valkyrienskies/mod/mixin/feature/sculk/**"
+        }
+        kotlin {
+            exclude "org/valkyrienskies/mod/compat/**"
+            // --- already dropped upstream on 1.21.1 (re-implemented later) ---
+            exclude "org/valkyrienskies/mod/client/VSPhysicsEntityModel.kt"
+            exclude "org/valkyrienskies/mod/client/VSPhysicsEntityRenderer.kt"
+            exclude "org/valkyrienskies/mod/common/entity/VSPhysicsEntity.kt"
+            exclude "org/valkyrienskies/mod/common/item/AreaAssemblerItem.kt"
+            exclude "org/valkyrienskies/mod/common/item/ConnectionCheckerItem.kt"
+            exclude "org/valkyrienskies/mod/common/item/PhysicsEntityCreatorItem.kt"
+        }
+    }
+}
+
+jar {
+    // Exclude dummy Optifine classes
+    exclude "net/optifine/**"
+}
+
+compileKotlin { doLast {
+    file(compileKotlin.destinationDirectory.get().toString() + "/META-INF/valkyrienskies-120.kotlin_module").renameTo(file(compileKotlin.destinationDirectory.get().toString() + "/META-INF/valkyrienskies-120_common.kotlin_module"))
+} }
+
+publishing {
+    publications {
+        mavenCommon(MavenPublication) {
+            groupId = "org.valkyrienskies"
+            version = project.version
+            artifactId = rootProject.archives_base_name + "-" + project.name
+            from components.java
+
+            artifact(jar) {
+                classifier 'dev'
+            }
+        }
+    }
+}
